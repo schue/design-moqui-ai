@@ -7,3 +7,6 @@
 [submodule "moqui-pi"]
 	path = moqui-pi
 	url = ../moqui-pi
+[submodule "moqui-mcp"]
+	path = moqui-mcp
+	url = /home/ean/src/moqui/task-mcp-backport/moqui-mcp-2

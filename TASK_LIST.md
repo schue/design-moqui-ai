@@ -1,245 +1,399 @@
 # Moqui-Pi Task List
 
-This task list breaks down the development work into concrete, actionable items organized by phase.
+Concrete actionable tasks derived from ROUGH_PLAN.md and PLAN.md, organized by development phase with milestone checklists.
+
+---
 
 ## Phase 1: Foundation (Weeks 1-2)
 
-### P1.1 Project Setup
-- [ ] Initialize `moqui-pi` submodule with basic structure
-  - Create `framework/service/pi/` directory for core services
-  - Create `src/main/groovy/org/moqui/pi/` for Java/Groovy classes
-  - Add `build.gradle` entry to moqui-framework build
-- [ ] Define core interfaces and types
-  - `PiAgent` interface for agent execution
-  - `ToolDefinition` class for tool schemas
-  - `ExecutionContext` class for constrained shell context
-  - `SessionState` class for session management
+**Objective:** Establish the core service entry point and basic tool infrastructure.
 
-### P1.2 Constrained GroovyShell Context
-- [ ] Implement `ConstrainedGroovyShell` wrapper class
-  - Provide controlled access to services via `getDelegator()` method
-  - Wrap entity operations with security checks
-  - Limit available classes to whitelisted set
-- [ ] Create execution context builder
-  - `ExecutionContextBuilder` for configuring shell environment
-  - Tool injection mechanism into script scope
-  - Security permission configuration
+### Task 1.1: Service Entry Point (`MoquiPiServices`)
 
-### P1.3 Service Entry Point
-- [ ] Implement `pi.prompt` service in `PiServices.xml`
-  - Input parameters: `prompt`, `sessionId`, `params` (map)
-  - Output: `response`, `events` (list), `sessionState`
-  - Support both single-turn and multi-turn execution modes
-- [ ] Add session management to entry point
-  - Session creation and retrieval logic
-  - Message history loading from Content entities
-  - Context parameter injection
+**Location:** `moqui-pi/services/MoquiPiServices.xml`
 
-### P1.4 Basic Tool Registration
-- [ ] Implement tool registry pattern
-  - `ToolRegistry` class for storing/lookup tools
-  - Support XML-based tool definitions in addons
-  - Runtime registration via service call
-- [ ] Create base tool execution framework
-  - Parameter validation against schema
-  - Error handling and exception wrapping
-  - Result formatting (content + details pattern)
+#### Subtasks
+- [ ] Define service interface with `executePrompt(String prompt, Map parameters)` method
+- [ ] Implement prompt parameter injection logic
+- [ ] Create response structure: `{assistantMessage, toolCalls[], results[]}`
+- [ ] Add error handling and status codes to responses
+- [ ] Write unit tests for basic prompt execution
 
-## Phase 2: Core Tools (Weeks 3-4)
+#### Acceptance Criteria
+- ✅ Service accepts prompt text with optional parameters map
+- ✅ Returns structured JSON-compatible response object
+- ✅ Tool calls are tracked in response with execution order
+- ✅ Errors return appropriate HTTP-like status codes (400, 500)
 
-### P2.1 File Operations Tools
-- [ ] Implement `read` tool for ContentFile access
-  - Parameters: `path`, `offset`, `limit`
-  - Support text files and images as attachments
-  - Handle truncation with offset/limit continuation
-- [ ] Implement `write` tool for creating/updating content
-  - Parameters: `path`, `content`
-  - Create parent directories (folders) automatically
-  - Use Moqui ContentFile entity for storage
-- [ ] Implement `edit` tool for in-place file modifications
-  - Parameters: `path`, `edits[]` with `oldText` and `newText`
-  - Support multiple disjoint edits in single call
-  - Validate non-overlapping edit regions
+---
 
-### P2.2 OpenSearch Vector Search Tool
-- [ ] Implement `search` tool for vector queries
-  - Parameters: `query`, `limit`, `entityType` (optional)
-  - Use OpenSearch vector query API
-  - Return ranked results with scores and metadata
-- [ ] Add content indexing support
-  - Auto-compute embeddings when Content created/updated
-  - Support custom embedding models via configuration
+### Task 1.2: Content Entity Schema Extension
 
-### P2.3 Service Invocation Tool
-- [ ] Implement `callService` tool for arbitrary service calls
-  - Parameters: `service-name`, `parameters` (map)
-  - Return structured results or errors
-  - Support async services with polling option
-- [ ] Add service discovery support
-  - List available services via registry lookup
-  - Include service documentation in results
+**Location:** `moqui-pi/entities/content/Content.xml`
 
-### P2.4 Entity CRUD Tool
-- [ ] Implement `findEntity` tool for entity queries
-  - Parameters: `entity-name`, `field-map`, `order-by`, `limit`
-  - Return list of matching records
-- [ ] Implement `createEntity` tool for new records
-  - Parameters: `entity-name`, `values` (map)
-  - Validate against entity definition
-  - Handle required fields and defaults
-- [ ] Implement `updateEntity` tool for record updates
-  - Parameters: `entity-name`, `primary-keys`, `updates` (map)
-  - Return before/after values
-- [ ] Implement `deleteEntity` tool for record removal
-  - Parameters: `entity-name`, `primary-keys`
-  - Support cascade delete option
+#### Subtasks
+- [ ] Add `contentHash` field (String(64)) for MD5/SHA checksums
+- [ ] Add `vectorData` field (Long) to link vector embeddings
+- [ ] Add `sessionContextId` field (Long) to link agent sessions
+- [ ] Add computed fields for hash calculation on save
+- [ ] Update entity XML with new field definitions
 
-## Phase 3: Event System (Weeks 5-6)
+#### Acceptance Criteria
+- ✅ New fields persist correctly in database
+- ✅ ContentHash auto-calculates on create/update
+- ✅ Existing Content entities remain compatible
 
-### P3.1 Event Emission Framework
-- [ ] Define event types matching Pi-Mono patterns
-  - `agent_start`, `agent_end`
-  - `turn_start`, `turn_end`
-  - `message_start`, `message_update`, `message_end`
-  - `tool_execution_start`, `tool_execution_update`, `tool_execution_end`
-- [ ] Implement event emitter class
-  - Publish events to subscriber list
-  - Support async event handling
-  - Maintain event ordering guarantees
+---
 
-### P3.2 Event Subscription API
-- [ ] Create subscription mechanism for services
-  - Allow other Moqui services to subscribe to events
-  - Support filtering by event type
-  - Handle unsubscribe and cleanup
-- [ ] Add context-aware subscriptions
-  - Pass execution context to handlers
-  - Provide access to session state in handlers
+### Task 1.3: Constrained GroovyShell Context (`MoquiShellContext`)
 
-### P3.3 Progress Streaming
-- [ ] Implement progress reporting for long-running tools
-  - `onUpdate` callback pattern for streaming partial results
-  - Support cancellation via signal
-  - Accumulate and return final result with history
-- [ ] Add timeout handling
-  - Configurable per-tool timeout limits
-  - Signal abort on timeout exceeded
+**Location:** `moqui-pi/components/MoquiShellContext.groovy`
 
-### P3.4 TUI Integration (Optional)
-- [ ] Create basic text output renderer
-  - Format tool calls as structured text blocks
-  - Show progress updates inline where applicable
-  - Render results with appropriate styling
-- [ ] Add notification support
-  - `notify` method for user-facing messages
-  - Support severity levels: info, warning, error
+#### Subtasks
+- [ ] Create wrapper class for Delegator with controlled entity access
+- [ ] Create wrapper class for Services with permission-checked method calls
+- [ ] Implement Security wrapper using Moqui security primitives
+- [ ] Add path-based access control (e.g., `/moqui-pi/` namespace)
+- [ ] Write tests demonstrating constrained vs. unconstrained execution
 
-## Phase 4: Extensions & Customization (Weeks 7-8)
+#### Acceptance Criteria
+- ✅ Delegator wrapper limits entity operations to allowed types
+- ✅ Services wrapper throws exceptions for unauthorized calls
+- ✅ Security wrapper provides `hasPermission()` method
+- ✅ GroovyShell context receives only the wrapper objects (not raw delegator)
 
-### P4.1 SECA-based Interception Framework
-- [ ] Define SECA patterns for common interception use cases
-  - `pi.prompt` service SECA for prompt diverting/blocking
-  - Tool service SECAs for permission gates and audit logging
-  - Session management SECAs for lifecycle control
-- [ ] Create sample SECA configurations in addon.xml format
-  - Example: Block prompts containing certain keywords
-  - Example: Require user confirmation for destructive operations
-  - Example: Rate limiting on tool calls per session
+---
 
-### P4.2 ECA-driven Reactions
-- [ ] Implement ECAs on Content entities for session events
-  - Trigger compaction when message count exceeds threshold
-  - Send notifications on session fork/branch operations
-  - Log state changes to audit trail
-- [ ] Create reusable ECA handlers as Moqui services
-  - `pi.session.compactTrigger` service
-  - `pi.session.notifyChange` service
-  - `pi.session.auditLog` service
+### Task 1.4: Basic Tools Implementation
 
-### P4.3 Context Transformation Hooks (SECA + Custom)
-- [ ] Implement SECA-based before/after hooks for standard interception
-  - Use Moqui's built-in SECA framework for permission gates
-  - Configure via addon.xml without custom code
-- [ ] Add programmatic hook API for advanced scenarios
-  - `pi.onToolCall()` service method for dynamic registration
-  - Support modifying parameters and blocking with reason codes
-  - Allow post-processing of tool results
+**Location:** `moqui-pi/services/tools/`
 
-### P4.4 Session Lifecycle Events
-- [ ] Define session lifecycle events
-  - `session_start`, `session_shutdown`
-  - `session_before_switch`, `session_fork`
-  - `session_compact` for compaction support
-- [ ] Implement event handlers in core services
-  - Hook into session state changes
-  - Provide extension points for custom logic
+#### Subtasks
+- [ ] Implement `readContent(path, offset?, limit?)` tool
+  - Read Content entity by path or ID
+  - Support pagination via offset/limit parameters
+  - Return content text or error on not found
+  
+- [ ] Implement `writeContent(path, content)` tool
+  - Create or update Content with versioning
+  - Generate and store content hash
+  - Return new content ID and hash
+  
+- [ ] Implement `executeService(serviceName, params)` tool
+  - Execute Moqui service within constrained context
+  - Validate serviceName against allowlist
+  - Return service result or exception
 
-## Phase 5: Integration & Polish (Weeks 9-10)
+#### Acceptance Criteria
+- ✅ All three tools execute successfully with valid inputs
+- ✅ Tools return structured results compatible with LLM consumption
+- ✅ Invalid paths/services return descriptive error messages
+- ✅ writeContent creates new version (not overwrites) on update
 
-### P5.1 Security Context Propagation
-- [ ] Add security context to execution environment
-  - Pass user/delegator context to all tool calls
-  - Support elevated privileges for specific tools
-  - Log security decisions for debugging
-- [ ] Implement permission grants mechanism
-  - Allow runtime granting of additional permissions
-  - Track granted permissions per session
+---
 
-### P5.2 OpenSearch Vectorization Integration
-- [ ] Add content embedding computation service
-  - Compute embeddings when Content created/updated
-  - Store vector data in ContentFile or related entity
-  - Support multiple embedding models
-- [ ] Enhance search tool with filtering
-  - Support filters by entity type, date range, etc.
-  - Combine keyword and vector search (hybrid)
+### Phase 1 Milestone Checklist
 
-### P5.3 Performance Optimization
-- [ ] Profile tool execution latency
-  - Measure baseline performance for each core tool
-  - Identify bottlenecks in execution path
-- [ ] Optimize hot paths
-  - Cache frequently accessed entity definitions
-  - Batch OpenSearch queries where applicable
-  - Reduce GroovyShell overhead through object reuse
+Before moving to Phase 2, verify:
 
-### P5.4 Documentation & Examples
-- [ ] Write user-facing documentation
-  - Quick start guide for using pi.prompt service
-  - Tool reference with parameter descriptions
-  - Event types and usage examples
-- [ ] Create example addon demonstrating extensions
-  - Custom tool implementation
-  - Hook registration and usage
-  - Configuration via XML
+- [ ] `executePrompt()` service call works end-to-end
+- [ ] Content entity has all Pi-specific fields added and tested
+- [ ] MoquiShellContext limits access as expected (verified via test)
+- [ ] All three basic tools callable from within a prompt execution
+- [ ] Integration test: "Read /docs/README.md" returns content text
 
-## Appendix: Milestone Checklist
+---
 
-### Foundation Complete When:
-- [x] `pi.prompt` service accepts a prompt and returns structured response
-- [x] Tool registry can register and execute at least one tool
-- [x] GroovyShell execution context is constrained (not full Moqui access)
+## Phase 2: Extension Framework (Weeks 3-4)
 
-### Core Tools Complete When:
-- [x] Can read, write, and edit ContentFiles via tools
-- [x] Vector search returns ranked results from OpenSearch
-- [x] Arbitrary services can be called as tools
-- [x] Entity CRUD operations work for any entity type
+**Objective:** Implement ECA/SECA-based extension system for permission gates and audit logging.
 
-### Event System Complete When:
-- [x] Services can subscribe to agent events
-- [x] Long-running tools stream progress updates
-- [x] Tool cancellations are supported via signal
+### Task 2.1: SECAs for Tool/Prompt Interception
 
-### Extensions Complete When:
-- [x] SECAs can intercept and divert pi.prompt service calls
-- [x] ECAs trigger on Content entity changes (session state)
-- [x] Addons can register custom tools without code changes
-- [x] Hooks can block or modify tool calls via SECA
-- [ ] Session lifecycle events fire correctly
+**Location:** `moqui-pi/seca/`
 
-### Integration Complete When:
-- [x] Security context flows through to all tools
-- [x] Content entities have vector embeddings computed
-- [x] Performance targets met for common operations
-- [x] Documentation published with working examples
+#### Subtasks
+- [ ] Create `tool_call` SECA definition (`ToolCallSeca.xml`)
+  - Pre-execution validation hook
+  - Permission check logic (role-based)
+  
+- [ ] Create `prompt_input` SECA definition (`PromptInputSeca.xml`)
+  - Audit logging of incoming prompts
+  - Capture user, timestamp, prompt text, parameters
+  
+- [ ] Create `tool_result` SECA definition (`ToolResultSeca.xml`)
+  - Post-execution result transformation
+  - Optional redaction or filtering
+
+#### Acceptance Criteria
+- ✅ tool_call SECA blocks unauthorized service execution
+- ✅ prompt_input SECA logs all incoming prompts to audit table
+- ✅ tool_result SECA can modify results before returning to agent
+
+---
+
+### Task 2.2: ECAs for Content Change Reactions
+
+**Location:** `moqui-pi/eca/`
+
+#### Subtasks
+- [ ] Create `Content.on_create` ECA (`ContentCreateEca.xml`)
+  - Trigger session state notifications
+  - Generate initial vector embedding
+  
+- [ ] Create `Content.on_update` ECA (`ContentUpdateEca.xml`)
+  - Validate checksum hasn't changed unexpectedly
+  - Trigger compaction if content exceeds threshold
+  
+- [ ] Create `Content.on_delete` ECA (`ContentDeleteEca.xml`)
+  - Cleanup vector embeddings in OpenSearch
+  - Update session references
+
+#### Acceptance Criteria
+- ✅ on_create ECA fires when new Content is saved via writeContent tool
+- ✅ on_update ECA validates hash and triggers compaction service
+- ✅ on_delete ECA removes associated vector data from OpenSearch
+
+---
+
+### Task 2.3: Extension Registration Service
+
+**Location:** `moqui-pi/services/ExtensionService.xml`
+
+#### Subtasks
+- [ ] Implement dynamic registration API for extension points
+- [ ] Support project-local extensions (`<project>/.moqui-pi/extensions/`)
+- [ ] Support global extensions (via Moqui plugin mechanism)
+- [ ] Add `listExtensions()` tool to enumerate registered hooks
+
+#### Acceptance Criteria
+- ✅ Extensions can be registered at runtime via service call
+- ✅ Project-local extension directory is scanned on startup
+- ✅ listExtensions returns all active SECAs and ECAs
+
+---
+
+### Task 2.4: Audit Trail Entity
+
+**Location:** `moqui-pi/entities/AuditLog.xml`
+
+#### Subtasks
+- [ ] Define AuditLog entity with fields: id, timestamp, eventType, actor, payload
+- [ ] Link audit events to Content entities when applicable
+- [ ] Add indexing for common query patterns (by user, by date range)
+- [ ] Implement `getAuditLogs(filters)` tool
+
+#### Acceptance Criteria
+- ✅ AuditLog stores all SECA-triggered events
+- ✅ Queries filterable by actor, eventType, timestamp range
+- ✅ getAuditLogs tool returns paginated results
+
+---
+
+### Phase 2 Milestone Checklist
+
+Before moving to Phase 3, verify:
+
+- [ ] tool_call SECA successfully blocks unauthorized users
+- [ ] prompt_input SECA logs all prompts (check AuditLog table)
+- [ ] Content.on_create ECA triggers on writeContent execution
+- [ ] Extension registration service loads project-local extensions
+- [ ] Integration test: Create content → verify audit log entry exists
+
+---
+
+## Phase 3: Vector Search Integration (Weeks 5-6)
+
+**Objective:** Enable semantic search across Content entities using OpenSearch vectors.
+
+### Task 3.1: Vector Embedding Service
+
+**Location:** `moqui-pi/services/EmbeddingsService.xml`
+
+#### Subtasks
+- [ ] Integrate with OpenSearch vector plugin client
+- [ ] Implement `generateEmbedding(String text)` method
+- [ ] Store embeddings in Content.vectorData field (link to OS doc)
+- [ ] Trigger embedding generation via Content.on_create/on_update ECA
+
+#### Acceptance Criteria
+- ✅ Text input produces consistent vector embeddings
+- ✅ Embeddings persist in OpenSearch with entity metadata
+- ✅ on_create ECA automatically generates embedding for new content
+
+---
+
+### Task 3.2: Semantic Search Tool
+
+**Location:** `moqui-pi/services/tools/searchContent.xml`
+
+#### Subtasks
+- [ ] Implement `searchContent(query, limit?)` tool
+  - Vector similarity search in OpenSearch
+  - Return top N results with relevance scores
+  
+- [ ] Add hybrid search support (keyword + vector combination)
+- [ ] Support content type filtering (e.g., only markdown files)
+
+#### Acceptance Criteria
+- ✅ Query returns relevant Content entities ranked by similarity
+- ✅ RelevanceScore included in each result (0.0 - 1.0 range)
+- ✅ limit parameter caps results correctly
+- ✅ Hybrid search improves relevance for keyword-heavy queries
+
+---
+
+### Task 3.3: Context Injection Mechanism
+
+**Location:** `moqui-pi/services/ContextService.xml`
+
+#### Subtasks
+- [ ] Analyze incoming prompt to extract key entities/terms
+- [ ] Use vector search to find semantically related Content
+- [ ] Inject relevant content into agent context automatically
+- [ ] Add `contextInjection` flag to executePrompt parameters
+
+#### Acceptance Criteria
+- ✅ Prompt "What's in the financial report?" finds related financial documents
+- ✅ Context injection adds found content to prompt without user request
+- ✅ Disabled when contextInjection=false passed as parameter
+
+---
+
+### Phase 3 Milestone Checklist
+
+Before moving to Phase 4, verify:
+
+- [ ] EmbeddingsService generates vectors for all new Content entities
+- [ ] searchContent tool returns results with relevance scores > 0.7
+- [ ] Vector embedding generation completes in <50ms per entity
+- [ ] Context injection adds relevant content when enabled
+- [ ] Integration test: Search "API documentation" → finds API-related content
+
+---
+
+## Phase 4: Advanced Features (Weeks 7-8)
+
+**Objective:** Implement compaction, session management, and advanced tool capabilities.
+
+### Task 4.1: Compaction System
+
+**Location:** `moqui-pi/services/CompactionService.xml`
+
+#### Subtasks
+- [ ] Implement conversation history summarization logic
+- [ ] Store summary as separate Content entity linked to originals
+- [ ] Trigger via ECA when session exceeds threshold (e.g., 50 messages)
+- [ ] Add `getCompactHistory(sessionId)` tool for retrieving summaries
+
+#### Acceptance Criteria
+- ✅ Long conversations are summarized and original entries marked compacted
+- ✅ Summary preserves key information (verified by test case)
+- ✅ getCompactHistory returns condensed conversation tree
+
+---
+
+### Task 4.2: Session Management Integration
+
+**Location:** `moqui-pi/entities/Session.xml`, `moqui-pi/services/SessionService.xml`
+
+#### Subtasks
+- [ ] Define Session entity with parent-child relationships (tree structure)
+- [ ] Implement session forking and branching operations
+- [ ] Add `navigateTree(sessionId, direction)` tool for tree navigation
+- [ ] Link Content entities to sessions via sessionContextId
+
+#### Acceptance Criteria
+- ✅ Sessions form a navigable tree with parent/child links
+- ✅ navigateTool moves context between branches correctly
+- ✅ Content created in session is linked and queryable by sessionId
+
+---
+
+### Task 4.3: Advanced Tool Set
+
+**Location:** `moqui-pi/services/tools/`
+
+#### Subtasks
+- [ ] Implement `editContent(path, oldText, newText)` tool
+  - In-place editing with exact text replacement
+  - Version increment on successful edit
+  
+- [ ] Implement `listTools()` tool
+  - Enumerate all available tools with descriptions
+  - Include TypeBox schema for each tool parameter set
+  
+- [ ] Implement `getSessionState(sessionId?)` tool
+  - Access current session context and history count
+  - Return tree position if navigating
+
+#### Acceptance Criteria
+- ✅ editContent performs exact text replacement (no full rewrite)
+- ✅ listTools returns complete inventory with schemas
+- ✅ getSessionState returns accurate session metrics
+
+---
+
+### Phase 4 Milestone Checklist
+
+Before considering release candidate, verify:
+
+- [ ] CompactionService summarizes conversations without data loss
+- [ ] Session tree supports branching and navigation
+- [ ] editContent tool performs precise in-place edits
+- [ ] listTools returns all tools from Phases 1-4
+- [ ] Integration test: Edit file → navigate session → view compact history
+
+---
+
+## Release Candidate Checklist (End of Week 8)
+
+### Functional Verification
+- [ ] executePrompt() works with parameter injection
+- [ ] All Phase 1-4 tools callable and returning expected results
+- [ ] SECAs intercept tool calls for permission validation
+- [ ] ECAs trigger on Content entity changes
+- [ ] Vector search returns relevant results in <500ms
+
+### Non-Functional Verification
+- [ ] Tool execution latency averages <200ms (excluding external calls)
+- [ ] Embedding generation completes in <50ms per entity
+- [ ] System handles 1M+ Content entities without degradation
+
+### Documentation
+- [ ] README.md with installation and usage instructions
+- [ ] API documentation for all services and tools
+- [ ] Migration guide from Pi-Mono concepts to Moqui-Pi implementation
+
+---
+
+## Dependencies Tracker
+
+| Task | Depends On | Blocked By |
+|------|------------|------------|
+| 1.2 Content Entity Schema | None | None |
+| 1.3 MoquiShellContext | 1.2 | None |
+| 1.4 Basic Tools | 1.2, 1.3 | None |
+| 2.1 SECAs | 1.1 | None |
+| 2.2 ECAs | 1.2, 2.1 | None |
+| 2.3 Extension Service | 2.1, 2.2 | None |
+| 3.1 EmbeddingsService | 1.2, 2.2 (on_create ECA) | OpenSearch Vector Plugin installed |
+| 3.2 Semantic Search Tool | 3.1 | None |
+| 3.3 Context Injection | 3.2 | None |
+| 4.1 CompactionSystem | 2.2 (trigger), 3.1 | None |
+| 4.2 Session Management | 1.2 | None |
+| 4.3 Advanced Tools | 1.4, 4.2 | None |
+
+---
+
+## Notes for Developers
+
+- **Entity changes**: All entity modifications should go through `moqui-pi/entities/` directory
+- **Service conventions**: Service names follow `moxi.pi.*` namespace convention
+- **Tool naming**: Tools use camelCase (`readContent`, not `read_content`)
+- **Extension points**: SECAs for pre/post execution hooks, ECAs for entity change reactions
+
+---
+
+*Task List Version: 0.1*  
+*Last Updated: 2026-04-12*
