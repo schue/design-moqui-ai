@@ -9,5 +9,11 @@ calls for permission gates and audit logging, while ECAs react to Content entity
 compaction triggers and session state notifications. This uses patterns Moqui developers already    
 know rather than introducing new extension infrastructure.
 
-A service entry point will be provided that allows a prompt to be executed with parameters
-populated into it and that service will provide pi-mono style processing of tool calls.
+A previous effort at implementing Moqui MCP is provided for reference. That effort found that the
+Moqui Screen system provides the most complete role based protection for doing work. An object
+should be exposed into the GroovyShell environment that allows an agent easy access to Moqui
+screens but constrained to their logged in user role when executed.
+
+Ideally prompts would be treated as a new class of service engine allowing plain english business
+logic to be written in Moqui actions and executed with parameters populated into it and processed
+in a pi-mono style.
