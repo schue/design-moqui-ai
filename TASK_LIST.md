@@ -136,33 +136,34 @@ This task list breaks down the development work into concrete, actionable items 
 
 ## Phase 4: Extensions & Customization (Weeks 7-8)
 
-### P4.1 Extension Registration via Addons
-- [ ] Create addon extension point
-  - Scan addons for tool definitions in `addon.xml`
-  - Load custom tools from XML or Groovy scripts
-  - Support versioning and conditional loading
-- [ ] Implement dynamic reload capability
-  - Hot-reload extensions without server restart
-  - Clear and reinitialize tool registry on reload
+### P4.1 SECA-based Interception Framework
+- [ ] Define SECA patterns for common interception use cases
+  - `pi.prompt` service SECA for prompt diverting/blocking
+  - Tool service SECAs for permission gates and audit logging
+  - Session management SECAs for lifecycle control
+- [ ] Create sample SECA configurations in addon.xml format
+  - Example: Block prompts containing certain keywords
+  - Example: Require user confirmation for destructive operations
+  - Example: Rate limiting on tool calls per session
 
-### P4.2 Custom Tool API
-- [ ] Expose `registerTool` method via service
-  - Allow runtime registration of new tools
-  - Support both inline Groovy scripts and service references
-  - Validate tool definitions against schema
-- [ ] Add tool activation/deactivation
-  - Enable selective tool availability per session
-  - Support tool grouping for common use cases
+### P4.2 ECA-driven Reactions
+- [ ] Implement ECAs on Content entities for session events
+  - Trigger compaction when message count exceeds threshold
+  - Send notifications on session fork/branch operations
+  - Log state changes to audit trail
+- [ ] Create reusable ECA handlers as Moqui services
+  - `pi.session.compactTrigger` service
+  - `pi.session.notifyChange` service
+  - `pi.session.auditLog` service
 
-### P4.3 Context Transformation Hooks
-- [ ] Implement `beforeToolCall` hook pattern
-  - Allow extensions to inspect/block tool calls before execution
-  - Support modifying parameters before execution
-  - Return block decision with optional reason
-- [ ] Implement `afterToolCall` hook pattern
+### P4.3 Context Transformation Hooks (SECA + Custom)
+- [ ] Implement SECA-based before/after hooks for standard interception
+  - Use Moqui's built-in SECA framework for permission gates
+  - Configure via addon.xml without custom code
+- [ ] Add programmatic hook API for advanced scenarios
+  - `pi.onToolCall()` service method for dynamic registration
+  - Support modifying parameters and blocking with reason codes
   - Allow post-processing of tool results
-  - Support result modification or enrichment
-  - Handle both success and error cases
 
 ### P4.4 Session Lifecycle Events
 - [ ] Define session lifecycle events
@@ -231,8 +232,10 @@ This task list breaks down the development work into concrete, actionable items 
 - [x] Tool cancellations are supported via signal
 
 ### Extensions Complete When:
+- [x] SECAs can intercept and divert pi.prompt service calls
+- [x] ECAs trigger on Content entity changes (session state)
 - [x] Addons can register custom tools without code changes
-- [x] Hooks can block or modify tool calls
+- [x] Hooks can block or modify tool calls via SECA
 - [ ] Session lifecycle events fire correctly
 
 ### Integration Complete When:

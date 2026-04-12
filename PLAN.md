@@ -8,13 +8,13 @@ This document outlines the strategy for creating a Moqui submodule (`moqui-pi`) 
 
 | Pi-Mono Concept | Moqui Equivalent |
 |-----------------|------------------|
-| Files | Moqui Content entities (Content, ContentFile) |
+| Files | Moqui Content entities (DbResource, DbResourceFile) |
 | Shell commands | GroovyShell with constrained execution context |
 | Vector search | OpenSearch integration |
 | Security primitives | Moqui security/delegator |
 | Tool calling | Moqui services as tools |
-| Agent state | Moqui session + custom storage |
-| Extensions | Moqui addons / service extensions |
+| Agent state | Moqui session + Content entities |
+| Extensions | **SECA** (service interception) + **ECA** (entity reactions) + Addons |
 
 ## Development Strategy
 
@@ -46,13 +46,18 @@ Build the event streaming infrastructure that enables responsive agent feedback.
 - Enable progress streaming from long-running operations
 
 ### Phase 4: Extensions & Customization (Week 7-8)
-Add extensibility features that allow Moqui developers to customize agent behavior.
+Add extensibility features that leverage Moqui's native ECA/SECA framework alongside addon-based extensions.
+
+**Rationale**: Unlike Pi-Mono's TypeScript extension system, moqui-pi can use Moqui's existing event-driven architecture:
+- **SECAs** intercept service calls (e.g., `pi.prompt`) before execution - perfect for permission gates, prompt filtering, audit logging
+- **ECAs** react to entity changes (Content/DbResource) - ideal for compaction triggers, notifications on session state changes
+- This reduces new infrastructure and uses patterns Moqui developers already know
 
 **Objectives:**
-- Extension registration via addon mechanism
-- Custom tool registration API
+- **SECA-based interception**: Register SECAs on `pi.prompt` and tool services to divert/block prompts, enforce permissions, audit execution
+- **ECA-driven reactions**: Use ECAs on Content entities for session state changes (compaction triggers, notifications)
+- Custom tool registration API via addon mechanism
 - Context transformation hooks (before/after tool calls)
-- Session lifecycle events
 
 ### Phase 5: Integration & Polish (Week 9-10)
 Complete integration with existing Moqui components and refine the user experience.
@@ -93,6 +98,12 @@ Tools will be defined as Moqui resources (XML or JSON) that specify:
 - Optional custom rendering configuration for TUI output
 
 This enables tools to be versioned alongside the rest of the Moqui application.
+
+**Tool Interception via SECA**: Pi-Mono's `tool_call` event interception maps naturally to Moqui SECAs. A SECA registered on a tool service can:
+- Block execution (return error)
+- Modify parameters before execution
+- Add audit/logging hooks
+- Enforce permission gates
 
 ### 4. Session Storage
 
