@@ -4,9 +4,37 @@
 
 Moqui Pi enforces security boundaries through multiple layers, ensuring that AI agents operate within defined permissions while maintaining isolation from other users and system resources.
 
-## Security Layers
-
-### Layer 1: User Role Assignment
+```mermaid
+graph TB
+    subgraph "Security Layer 1"
+        AgentUser[Agent User Account] --> Roles[Role Assignment]
+        Roles --> RO[AGENT_READ_ONLY]
+        Roles --> AF[AGENT_FULL]
+        Roles --> AA[ADMIN_AGENT]
+    end
+    
+    subgraph "Security Layer 2"
+        ArtifactAuth[Artifact Authorization]
+        AuthScreen[Screen Permissions]
+        AuthService[Service Permissions]
+        AuthEntity[Entity Permissions]
+        ArtifactAuth --> AuthScreen & AuthService & AuthEntity
+    end
+    
+    subgraph "Security Layer 3"
+        SECA[SECA Interceptors]
+        BeforeTrigger[Before Trigger] -.-> PermissionGate[Permission Gate]
+        AfterTrigger[After Trigger] -.-> AuditLog[Audit Log]
+        ExceptionTrigger[Exception Trigger] -.-> ErrorLog[Error Log]
+    end
+    
+    subgraph "Security Layer 4"
+        GroovyShell[GroovyShell Context]
+        Constrained[Constrained Access]
+        Isolation[Execution Isolation]
+    end
+    
+    AgentUser --> ArtifactAuth --> SECA --> GroovyShell
 
 Every agent execution is associated with a Moqui user account with specific roles:
 
@@ -92,30 +120,31 @@ The `MoquiContext` object provides constrained access to prevent arbitrary code 
 
 ## Security Context Flow
 
-```
-┌─────────────────┐
-│  Agent Request  │
-│  (Tool Call)    │
-└────────┬────────┘
-         │
-         ▼
-┌─────────────────┐
-│   SECA Before   │◄─── Permission Gate
-│   Interceptor   │     Check user role & artifact permission
-└────────┬────────┘
-         │
-         ▼
-┌─────────────────┐
-│ MoquiContext    │◄─── Security Context Inherited
-│ Execution       │     from logged-in/delegated user
-└────────┬────────┘
-         │
-         ▼
-┌─────────────────┐
-│  SECA After     │◄─── Audit Log Entry
-│  Interceptor    │
-└─────────────────┘
-```
+```mermaid
+flowchart TB
+    subgraph "Agent Request"
+        ToolCall[Tool Call]
+    end
+    
+    subgraph "SECA Before Interceptor"
+        PermissionGate{Permission Check}
+        GateFail[Reject] -.-> ErrorReturn[Error Response]
+        GatePass[Allow]
+    end
+    
+    subgraph "MoquiContext Execution"
+        SecurityInherit[Security Context Inherited<br/>from User]
+        ExecuteOp[Execute Operation]
+    end
+    
+    subgraph "SECA After Interceptor"
+        AuditLog[Audit Log Entry]
+    end
+    
+    ToolCall --> PermissionGate
+    PermissionGate -- Denied --> GateFail
+    PermissionGate -- Allowed --> GatePass
+    GatePass --> SecurityInherit --> ExecuteOp --> AuditLog
 
 ## Permission Matrix by Role
 
@@ -152,18 +181,27 @@ All agent actions are logged with the following information:
 
 ## Delegation Pattern
 
-Agents can impersonate human users for specific operations:
-
-```groovy
-// Delegate to human user's security context
-def delegatingUser = delegateeService.getDelegatedUser(humanUserId)
-moquiCtx.setDelegatingUser(delegatingUser)
-
-// All subsequent operations use human user's permissions
-def result = moquiCtx.service("mantle.order#createOrder", params)
-```
-
-**Use Case:** Human requests agent to perform task; agent executes with human's permission level.
+```mermaid
+sequenceDiagram
+    participant H as Human User
+    participant A as Agent (Service Account)
+    participant D as Delegatee Service
+    participant M as MoquiContext
+    
+    H->>A: Request task execution
+    activate A
+    A->>D: getDelegatedUser(humanUserId)
+    activate D
+    D-->>A: Delegated User Context
+    deactivate D
+    A->>M: setDelegatingUser(delegatingUser)
+    M-->>A: Context updated
+    A->>M: service("mantle.order#createOrder", params)
+    activate M
+    Note over M: Executes as Human's<br/>permission level
+    M-->>A: Result (as Human User)
+    deactivate M
+    A-->>H: Task completed
 
 ## Recommendations
 

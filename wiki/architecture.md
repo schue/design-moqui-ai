@@ -2,31 +2,32 @@
 
 ## System Diagram
 
-```
-┌─────────────────────────────────────────────────────────────────────┐
-│                        PI-MONO AGENT                               │
-│  ┌──────────┐  ┌──────────┐  ┌──────────┐  ┌──────────┐           │
-│  │   Tools  │  │ Extensions│  │ Sessions │  │ Models   │           │
-│  └─────┬────┘  └─────┬────┘  └─────┬────┘  └─────┬────┘           │
-└────────┼─────────────┼──────────────┼─────────────┼────────────────┘
-         │             │              │             │
-         ▼             ▼              ▼             ▼
-┌─────────────────────────────────────────────────────────────────────┐
-│                     MOQUI PI COMPONENT                              │
-│  ┌──────────────┐  ┌──────────────┐  ┌──────────────────────────┐ │
-│  │ GroovyShell  │  │ SECA/ECA     │  │ Moqui Entities           │ │
-│  │ Context      │◄─┤ Interceptors │  │ PiSession, PiPrompt,     │ │
-│  │ (MoquiCtx)   │  │              │  │ PiSkill, PiConfig        │ │
-│  └──────┬───────┘  └──────────────┘  └──────────────────────────┘ │
-│         │                                                          │
-│         ▼                                                          │
-│  ┌────────────────────────────────────────────────────────────┐   │
-│  │                    MOQUI FRAMEWORK                         │   │
-│  │  ┌─────────┐  ┌─────────┐  ┌─────────┐  ┌──────────────┐  │   │
-│  │  │ Screens │  │ Services│  │ Entities│  │ OpenSearch   │  │   │
-│  │  └─────────┘  └─────────┘  └─────────┘  └──────────────┘  │   │
-│  └────────────────────────────────────────────────────────────┘   │
-└────────────────────────────────────────────────────────────────────┘
+```mermaid
+flowchart TB
+    subgraph "Pi-Mono Agent"
+        Tools[Tools] 
+        Extensions[Extensions]
+        Sessions[Sessions]
+        Models[Models]
+    end
+    
+    subgraph "Moqui Pi Layer"
+        GroovyShell[GroovyShell Context<br/>(MoquiCtx)]
+        SECA[SECA/ECA Interceptors]
+        Entities[Moqui Entities<br/>PiSession, PiPrompt,<br/>PiSkill, PiConfig]
+    end
+    
+    subgraph "Moqui Framework"
+        Screens[Screens]
+        Services[Services]
+        EntityEngine[Entities]
+        OpenSearch[OpenSearch]
+    end
+    
+    Tools & Extensions & Sessions & Models --> GroovyShell
+    GroovyShell <--> SECA
+    SECA <--> Entities
+    GroovyShell --> Screens & Services & EntityEngine & OpenSearch
 ```
 
 ## Core Components
@@ -93,26 +94,50 @@ Core entities for Moqui Pi:
 
 ### Screen Action Execution
 
-```
-1. Agent calls tool: moqui_screen_action(path="/Catalog/Product/Create", params={...})
-2. GroovyShell receives call via MoquiContext.screen() method
-3. SECA interceptor checks user role and artifact permission
-4. Screen framework executes action with user's security context
-5. Result rendered in MARIA/compact mode
-6. ECA trigger logs execution to audit table
-7. Response returned to agent
+```mermaid
+sequenceDiagram
+    participant A as Agent
+    participant G as GroovyShell
+    participant S as SECA Interceptor
+    participant M as Moqui Framework
+    participant E as ECA Trigger
+    
+    A->>G: moqui_screen_action(path, params)
+    activate G
+    G->>S: Check permissions (user role + artifact)
+    activate S
+    S-->>G: Permission granted/denied
+    deactivate S
+    alt permission denied
+        G-->>A: Return error
+    else permission granted
+        G->>M: Execute screen action
+        activate M
+        M-->>G: Screen result (MARIA/compact)
+        deactivate M
+        G->>E: Log to audit table
+        activate E
+        E-->>G: Audit ID
+        deactivate E
+        G-->>A: Response with result
+    end
+    deactivate G
 ```
 
 ### Compaction Trigger Flow
 
-```
-1. Agent makes tool call → PiSessionEntry inserted
-2. ECA insert trigger fires
-3. Count entries for session exceeds threshold (e.g., 50)
-4. CompactSession service invoked
-5. Messages summarized, early entries marked as compacted
-6. New summary entry added to session tree
-```
+```mermaid
+flowchart LR
+    Insert[Agent Tool Call] --> CreateEntry[Create PiSessionEntry]
+    CreateEntry --> Trigger[ECA Insert Trigger Fires]
+    Trigger --> Count{Count > Threshold?}
+    Count -- No --> End([No Action])
+    Count -- Yes (>50) --> CheckTime{Minutes Since<br/>Last Compaction?}
+    CheckTime -- < 30 min --> End
+    CheckTime -- > 30 min --> Compact[CompactSession Service]
+    Compact --> Summarize[Summarize Messages]
+    Summarize --> AddEntry[Add Summary Entry]
+    AddEntry --> Log[Audit Log Entry]
 
 ## Security Model
 

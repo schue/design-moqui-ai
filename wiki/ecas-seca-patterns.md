@@ -8,6 +8,17 @@ Moqui Pi leverages Moqui's native Event Component Authorization (ECA) and Servic
 
 ## SECA Patterns
 
+```mermaid
+flowchart LR
+    subgraph "SECA Interceptors"
+        Before[Before Trigger] --> Check{Permission Check}
+        Check -- Denied --> ThrowError[Throw Exception]
+        Check -- Allowed --> Execute[Allow Execution]
+        After[After Trigger] -.-> Audit[Audit Log]
+        Exception[Exception Trigger] -.-> ErrorLog[Error Log]
+    end
+```
+
 ### 1. Permission Gate Pattern
 
 Blocks tool execution based on user role and artifact authorization.
@@ -125,6 +136,18 @@ Restricts execution frequency for expensive operations.
 ---
 
 ## ECA Patterns
+
+```mermaid
+flowchart LR
+    subgraph "ECA Triggers"
+        Insert[Insert Trigger] --> Process{Condition Check}
+        Update[Update Trigger] --> Process
+        Delete[Delete Trigger] --> Process
+        Process -- True --> ExecuteAction[Execute Action]
+        Process -- False --> Skip[Skip]
+        ExecuteAction -.-> Notify[Publish Event]
+    end
+```
 
 ### 1. Compaction Trigger Pattern
 

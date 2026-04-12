@@ -4,9 +4,32 @@
 
 Moqui Pi stores prompts and skills as Moqui Content entities, leveraging existing content management features (versions, attachments, workflow) that Moqui developers already know.
 
-## Entity Model
-
-### PiPrompt Entity
+```mermaid
+classDiagram
+    class Content {
+        +String contentId PK
+        +String name
+        +String description
+        +Timestamp createdDate
+        +Timestamp lastUpdatedDate
+        +int versionNumber
+        +String statusId
+    }
+    
+    class PiPrompt {
+        +String promptName
+        +LongText templateText
+        +LongText parametersDefinition
+    }
+    
+    class PiSkill {
+        +String skillName
+        +LongText contextText
+        +String domainArea
+    }
+    
+    Content <|-- PiPrompt : extends
+    Content <|-- PiSkill : extends
 
 Stores prompt templates with parameterized business logic written in plain English.
 
@@ -109,9 +132,30 @@ By extending Moqui's `Content` entity, prompts and skills inherit:
 | **Search/Filter** | Leverage existing content search capabilities |
 | **Permissions** | Content-level security controls |
 
-## Execution Flow
-
-### Prompt Execution via Service Engine
+```mermaid
+flowchart LR
+    subgraph "Prompt + Skill Selection"
+        UserRequest[User Request]
+        LoadSkill[Load Relevant Skills]
+        SelectPrompt[Select/Execute Prompt]
+    end
+    
+    subgraph "Parameter Processing"
+        ValidateParams{Validate Params}
+        SubstituteVars[Substitute Variables]
+    end
+    
+    subgraph "Execution"
+        ExecuteEngine[Service Engine Execution]
+        ReturnResult[Return Result]
+    end
+    
+    UserRequest --> LoadSkill & SelectPrompt
+    SelectPrompt --> ValidateParams
+    ValidateParams -- Invalid --> Error[Error Response]
+    ValidateParams -- Valid --> SubstituteVars
+    SubstituteVars --> ExecuteEngine
+    ExecuteEngine --> ReturnResult
 
 ```groovy
 def executePrompt(String promptName, Map parameters) {
@@ -155,12 +199,24 @@ pi.on("before_agent_start", async (event, ctx) => {
 
 ## Parameter Binding Rules
 
-| Variable Pattern | Resolution | Example |
-|------------------|------------|---------|
-| `${parameterName}` | Direct parameter value | `${productName}` → "Widget Pro" |
-| `${screen.path}` | Screen path from context | Current screen being browsed |
-| `${user.userId}` | Logged-in user ID | From security context |
-| `${now()}` | Current timestamp | Formatted date/time |
+```mermaid
+flowchart LR
+    subgraph "Template with Variables"
+        Template["Create order for ${productName}<br/>for customer ${user.userId}"]
+    end
+    
+    subgraph "Parameter Resolution"
+        DirectParams[Direct Params<br/>(from user input)]
+        ContextVars[Context Vars<br/>(screen, user, etc.)]
+        Functions[Built-in Functions<br/>(now(), date())]
+    end
+    
+    subgraph "Filled Template"
+        Result["Create order for Widget Pro<br/>for customer USER-123"]
+    end
+    
+    Template --> DirectParams & ContextVars & Functions
+    DirectParams & ContextVars & Functions --> Result
 
 ## Use Cases
 

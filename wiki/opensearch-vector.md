@@ -1,8 +1,29 @@
 # OpenSearch Vector Integration Guide
 
-## Overview
-
-Moqui Pi uses OpenSearch (or Elasticsearch) to enable semantic/vectorized search across prompts, skills, and screen content. This allows agents to find relevant information using natural language queries rather than exact keyword matching.
+```mermaid
+flowchart LR
+    subgraph "Content Sources"
+        Prompts[PiPrompt Templates]
+        Skills[PiSkill Context]
+        Screens[Screen Narratives]
+    end
+    
+    subgraph "Embedding Generation"
+        TextToVector[Text → Vector Embedding]
+        Model[Embeddings Model<br/>text-embedding-3-small]
+    end
+    
+    subgraph "OpenSearch Indices"
+        PromptIndex[moqui-pi-prompts]
+        SkillIndex[moqui-pi-skills]
+        ScreenIndex[moqui-pi-screens]
+    end
+    
+    Prompts --> TextToVector
+    Skills --> TextToVector
+    Screens --> TextToVector
+    TextToVector --> Model
+    Model --> PromptIndex & SkillIndex & ScreenIndex
 
 ---
 
@@ -98,9 +119,26 @@ def generateSkillEmbedding(PiSkill skill) {
 
 ---
 
-## Similarity Search Tool
-
-### Tool Definition
+```mermaid
+sequenceDiagram
+    participant U as User
+    participant A as Agent
+    participant T as moqui_search_similar Tool
+    participant O as OpenSearch
+    
+    U->>A: "I need to order some widgets"
+    activate A
+    A->>T: search_similar(query="order products")
+    activate T
+    T->>O: KNN query with embedding
+    activate O
+    Note over O: Cosine similarity<br/>search in prompt index
+    O-->>T: Results (prompt list + scores)
+    deactivate O
+    T-->>A: Top matches returned
+    deactivate T
+    A->>U: Execute create_product_order prompt
+    deactivate A
 
 The `moqui_search_similar` tool enables agents to find relevant content:
 
@@ -195,9 +233,26 @@ Agent: moqui_screen_browse(path="/Sales/Order/FindOrder")
 
 ---
 
-## ECA Integration for Indexing
-
-Automatic indexing when content is created or updated:
+```mermaid
+flowchart LR
+    subgraph "Content Change"
+        Create[Create/Update Content]
+    end
+    
+    subgraph "ECA Trigger"
+        InsertTrigger[Insert Trigger Fires]
+        UpdateTrigger[Update Trigger Fires]
+    end
+    
+    subgraph "Embedding Service"
+        Generate[Generate Embedding]
+        IndexDoc[Index in OpenSearch]
+    end
+    
+    Create --> InsertTrigger & UpdateTrigger
+    InsertTrigger --> Generate
+    UpdateTrigger --> Generate
+    Generate --> IndexDoc
 
 ```xml
 <!-- service/definition/PiEcAs.xml -->

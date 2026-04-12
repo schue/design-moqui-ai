@@ -2,7 +2,35 @@
 
 ## Overview
 
-The `MoquiContext` object provides a constrained execution environment for AI agents within Moqui. Unlike the standard GroovyShell which has unrestricted access, this context enforces security boundaries and provides type-safe method signatures.
+```mermaid
+classDiagram
+    class MoquiContext {
+        +screen(path, renderMode, params)
+        +service(group, name, params)
+        +entity(entityName, operation, fields)
+    }
+    
+    class ScreenResult {
+        +String summary
+        +List~Form~ forms
+        +List~Grid~ grids
+        +Map actions
+    }
+    
+    class ServiceResult {
+        +boolean success
+        +Map result
+        +List~String~ errors
+    }
+    
+    class EntityResult {
+        +data
+        +boolean success
+    }
+    
+    MoquiContext --> ScreenResult : returns
+    MoquiContext --> ServiceResult : returns
+    MoquiContext --> EntityResult : returns
 
 ## Instantiation
 
@@ -128,13 +156,25 @@ def created = moquiCtx.entity("mantle.product.Product", "create", [
 
 ## Security Context Inheritance
 
-All operations inherit the security context of the delegating user:
-
-| Operation | Security Check Applied |
-|-----------|----------------------|
-| `screen()` | Screen artifact authorization; form field permissions |
-| `service()` | Service artifact authorization; caller's user/delegated user |
-| `entity()` | Entity-level read/write/delete permissions based on user role |
+```mermaid
+sequenceDiagram
+    participant A as Agent (as User X)
+    participant G as MoquiContext
+    participant SM as Security Manager
+    participant M as Moqui Framework
+    
+    A->>G: screen(path, renderMode)
+    activate G
+    G->>SM: Check user role & permissions
+    activate SM
+    SM-->>G: Permission granted (as User X)
+    deactivate SM
+    G->>M: Execute with User X context
+    activate M
+    M-->>G: Screen result
+    deactivate M
+    G-->>A: Result
+    deactivate G
 
 **Example Scenario:**
 If agent executes as user `john.doe` with `READ_ONLY` role:
@@ -170,7 +210,22 @@ try {
 
 ## Usage in Pi Extension
 
-The GroovyShell context is exposed to the pi-mono extension via tool execution:
+```mermaid
+graph LR
+    subgraph "Pi-Mono"
+        Agent[AI Agent] --> ToolRegistry[Tool Registry]
+    end
+    
+    subgraph "Moqui-Pi Extension"
+        ToolRegistry --> Handler[Extension Handler]
+        Handler --> GroovyShell[GroovyShell Context]
+    end
+    
+    subgraph "Moqui Framework"
+        GroovyShell --> Screens[Screens]
+        GroovyShell --> Services[Services]
+        GroovyShell --> Entities[Entities]
+    end
 
 ```typescript
 // In moqui-pi-extension.ts
