@@ -11,5 +11,3 @@ know rather than introducing new extension infrastructure.
 
 A service entry point will be provided that allows a prompt to be executed with parameters
 populated into it and that service will provide pi-mono style processing of tool calls.
-
-Use the ./wiki directory to document research and knowledge related to this task as you work on the PLAN.md. This wiki will be accessible across subsequent runs.
