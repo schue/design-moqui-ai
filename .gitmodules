@@ -1,0 +1,9 @@
+[submodule "moqui-framework"]
+	path = moqui-framework
+	url = https://github.com/moqui/moqui-framework
+[submodule "pi-mono"]
+	path = pi-mono
+	url = https://github.com/badlogic/pi-mono
+[submodule "moqui-pi"]
+	path = moqui-pi
+	url = ../moqui-pi
