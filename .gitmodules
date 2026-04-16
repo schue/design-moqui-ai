@@ -10,3 +10,6 @@
 [submodule "moqui-mcp"]
 	path = moqui-mcp
 	url = /home/ean/src/moqui/task-mcp-backport/moqui-mcp-2
+[submodule "moqui-ai"]
+	path = moqui-ai
+	url = ../moqui-ai/
