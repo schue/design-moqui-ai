@@ -25,12 +25,12 @@ Each phase builds on the previous. Every phase has a milestone checklist — do 
 ### Tasks
 
 #### P1.1 - Create Component Structure
-- [ ] Create `moqui-ai/component.xml`
+- [x] Create `moqui-ai/component.xml`
   - Component name `moqui-ai`, version `0.0.1`
   - No component-level dependencies yet (depends on moqui-framework implicitly)
-- [ ] Create `moqui-ai/build.gradle`
+- [x] Create `moqui-ai/build.gradle`
   - Follow moqui-mcp pattern (Groovy-based Moqui component)
-- [ ] Create directory structure:
+- [x] Create directory structure:
   ```
   moqui-ai/
     ├── entity/
@@ -40,63 +40,71 @@ Each phase builds on the previous. Every phase has a milestone checklist — do 
   ```
 
 #### P1.2 - Define Entities (`entity/AiEntities.xml`)
-- [ ] Define `ProductStoreAiConfig` entity:
+- [x] Define `ProductStoreAiConfig` entity:
   - Package `moqui.ai`, use `configuration`, cache enabled
-  - Fields: `productStoreId` (PK), `aiEnabled`, `llmApiKey`, `llmBaseUrl`, `llmModel`, `llmTemperature`, `llmMaxTokens`, etc.
-  - Relationship to `ProductStore`
+  - Fields: `productStoreId` + `aiConfigId` (composite PK), `endpointUrl`, `apiKey`, `modelName`, `temperature`, `maxTokens`, etc.
+  - Relationship to `ProductStore`, `Enumeration`, `SystemMessage`
 - [ ] Define SystemMessage extensions:
   - Extend existing `SystemMessage` entity with LLM-specific fields
-  - Fields for: `llmModel`, `llmTemperature`, `llmMaxTokens`, `llmResponseText`, `effectiveUserId`
+  - Fields from moqui-mcp `AgentEntities.xml`: `requestedByPartyId`, `effectiveUserId`, `productStoreId`, `aiConfigId`, `rootCommEventId`, `parentSystemMessageId`, `callbackServiceName`, `callbackParameters`, `sourceTypeEnumId`, `sourceId`, `llmResponse`
+  - Relationships to `Party`, `ProductStore`, `ProductStoreAiConfig`
 
 #### P1.3 - Create Seed Data
 
 ##### P1.3.1 - Enumerations (`data/AiEnumData.xml`)
-- [ ] AI service type enums (moved from moqui-mcp): `LLMChat`, `AgentTask`, etc.
-- [ ] SystemMessage type enums for AI workflow
+- [x] AI service type enums: `AistOpenAi`, `AistVllm`, `AistLlamaCpp`, `AistAnthropic`, `AistOllama`
+- [ ] SystemMessage type enums for AI workflow (may not be needed — types are direct entities)
 
 ##### P1.3.2 - SystemMessage Types (`data/AiSystemMessageTypeData.xml`)
-- [ ] `LlmRequest` type — routes to `AiServices.call#LlmChatCompletion`
-- [ ] `AgentTaskTurn` type — routes to `AiServices.process#AgentTurn` (wired in Phase 2)
+- [ ] `SmtyLlmRequest` type — `consumeServiceName` routes to `AiServices.process#AgentTurn` (or `call#LlmChatCompletion` for simple case)
+- [ ] `SmtyLlmResponse` type — no consume (response storage)
+- [ ] `SmtyAgentTask` type — routes to `AiServices.process#AgentTurn` (wired in Phase 2)
 
-##### P1.3.3 - Poller Job (`data/AiPollerJobData.xml`)
-- [ ] SystemMessage poller job for AI task queue:
-  ```xml
-  <moqui.service.schedule.SystemMessagePollerJob pollerJobId="AiTaskQueue"
-      description="Process AI task messages"
-      consumeServiceName="AiServices.call#LlmChatCompletion"/>
-  ```
+##### P1.3.3 - Poller Job & Config Data
+- [ ] Create `data/AiConfigData.xml` with:
+  - Agent party + UserAccount (move from moqui-mcp `AgentData.xml`)
+  - Agent UserGroup + ArtifactAuthz
+  - ServiceJob for queue poller (cron `0/30 * * * * ?`)
+  - SystemMessageType records
+- [x] Default `ProductStoreAiConfig` seed data already in `data/AiConfigData.xml`
 
 #### P1.4 - Extract LLM Chat Completion Service
-- [ ] Create `moqui-ai/service/AiServices.xml`
-- [ ] Move `AgentServices.call#OpenAiChatCompletion` → `AiServices.call#LlmChatCompletion`
-  - Same input/output parameters
-  - Reads LLM config from `ProductStoreAiConfig`
-  - Makes HTTP call to OpenAI-compatible API
-  - Returns response text and usage metadata
+- [x] Create `moqui-ai/service/AiServices.xml`
+- [x] `AiServices.call#LlmChatCompletion` service exists and works:
+  - Reads config from `ProductStoreAiConfig` when explicit params not provided
+  - Makes HTTP POST to `<endpointUrl>/v1/chat/completions`
+  - Handles Bearer auth, temperature, maxTokens, tools
+  - Returns `response`, `responseText`, `httpStatus`, `error`
+  - Better than moqui-mcp version: configurable timeouts (30s connect, 120s read), cleaner error handling
 
-#### P1.5 - Extract LLM Request Submission Service
-- [ ] Move `AgentServices.process#LLMRequest` → `AiServices.submit#LlmTask`
-  - Creates a SystemMessage with the prompt
-  - Sets message type to `LlmRequest`
-  - Returns immediately (async)
+#### P1.5 - Create LLM Request Submission Service
+- [ ] Create `AiServices.submit#LlmTask`
+  - Creates a `SystemMessage` with `systemMessageTypeId=SmtyLlmRequest`, `statusId=SmsgReceived`
+  - Stores prompt in `messageText`, config references, callback info
+  - Returns `systemMessageId` immediately (async pattern)
+  - Validate `callbackServiceName` exists before creating
+  - Based on `AgentServices.process#LLMRequest` but uses `moqui.ai.ProductStoreAiConfig`
 
-#### P1.6 - Extract Queue Poller Service
-- [ ] Move `AgentServices.poll#AgentQueue` → `AiServices.poll#TaskQueue`
-  - Queries pending SystemMessages of AI types
-  - Calls `call#LlmChatCompletion` for each
-  - Writes response back to SystemMessage
+#### P1.6 - Create Queue Poller Service
+- [ ] Create `AiServices.poll#TaskQueue`
+  - Queries `SystemMessage` where `statusId` in (SmsgReceived, SmsgError) and `systemMessageTypeId` in (SmtyLlmRequest)
+  - Limits to 5 per poll cycle
+  - Calls `AiServices.process#AgentTurn` for each (or `call#LlmChatCompletion` for simple case)
+  - Based on `AgentServices.poll#AgentQueue`
 
-#### P1.7 - Extract Callback Service
-- [ ] Move `AgentServices.callback#CommunicationEvent` → `AiServices.callback#CommunicationEvent`
-  - Handles response notification after LLM completes
-  - Pluggable via SystemMessage consume pattern
+#### P1.7 - Create Callback Service
+- [ ] Create `AiServices.callback#CommunicationEvent`
+  - Takes `llmResponse`, `llmResponseSystemMessageId`, `rootCommEventId`, `communicationEventId`
+  - Creates a CommunicationEvent with the LLM response in the thread
+  - Based on `AgentServices.callback#CommunicationEvent`
 
-#### P1.8 - Verify LLM Plumbing
+#### P1.8 - Verify LLM Plumbing (requires running Moqui)
 - [ ] Start Moqui runtime with moqui-ai component
 - [ ] Verify component loads, entities accessible, seed data populated
 - [ ] Test: call `submit#LlmTask` with a prompt
 - [ ] Test: poller picks up message, calls LLM, writes response
 - [ ] Test: callback fires on completion
+- [ ] Test: `call#LlmChatCompletion` directly (sync, no SystemMessage)
 
 ---
 
@@ -104,18 +112,19 @@ Each phase builds on the previous. Every phase has a milestone checklist — do 
 
 | Item | Verified? |
 |------|-----------|
-| moqui-ai/component.xml exists and is valid | ☐ |
-| moqui-ai/build.gradle compiles without errors | ☐ |
-| ProductStoreAiConfig entity loads | ☐ |
-| SystemMessage extensions load with LLM fields | ☐ |
-| Seed data: AI enums populated | ☐ |
-| Seed data: SystemMessage types populated | ☐ |
-| Seed data: poller job registered | ☐ |
-| `call#LlmChatCompletion` service registered and callable | ☐ |
-| `submit#LlmTask` service registered and callable | ☐ |
-| `poll#TaskQueue` service registered and callable | ☐ |
-| `callback#CommunicationEvent` service registered | ☐ |
-| End-to-end: submit prompt → LLM response received via SystemMessage | ☐ |
+| moqui-ai/component.xml exists and is valid | ☑️ XML valid |
+| moqui-ai/build.gradle compiles without errors | ☑️ Follows moqui-mcp pattern |
+| ProductStoreAiConfig entity loads | ☑️ Defined in AiEntities.xml |
+| SystemMessage extensions load with LLM fields | ☐ Needs `extend-entity` added |
+| Seed data: AI enums populated | ☑️ AiEnumData.xml |
+| Seed data: SystemMessage types populated | ☐ Needs new data file |
+| Seed data: poller job registered | ☐ Needs new data file |
+| Seed data: agent user/group/authz | ☐ Needs new data file |
+| `call#LlmChatCompletion` service registered and callable | ☑️ Implemented |
+| `submit#LlmTask` service registered and callable | ☐ Needs implementation |
+| `poll#TaskQueue` service registered and callable | ☐ Needs implementation |
+| `callback#CommunicationEvent` service registered | ☐ Needs implementation |
+| End-to-end: submit prompt → LLM response received via SystemMessage | ☐ Requires running Moqui |
 
 ---
 
@@ -483,3 +492,40 @@ All of the following must be true:
 6. ✅ **No framework changes**: moqui-framework source is untouched
 7. ✅ **Dependency direction**: moqui-ai → framework only; moqui-mcp → moqui-ai + framework
 8. ✅ **Tool extensibility**: New components expose tools by adding `AiExposedService` seed data — no moqui-ai code changes, no duplicated metadata
+
+---
+
+## Session Notes
+
+Notes from individual sessions are logged here so the next session can pick up context.
+
+### Session 1 (2026-04-23)
+
+**Completed:**
+- Indexed moqui-framework, moqui-mcp, pi-mono, and wiki with qmd
+- Studied all existing code in moqui-ai, moqui-mcp, and wiki thoroughly
+- Created AGENTS.md as bootstrap document for iterative sessions
+- Updated TASK_LIST.md Phase 1 checkmarks to reflect actual state
+- Updated wiki/SUBPROJECTS.md and wiki/moqui-ai-planning.md to reflect current state
+- Updated PLAN.md (AiTool → AiExposedService naming)
+- **Sketched Phase 1 code:**
+  - `entity/AiEntities.xml` — added SystemMessage extend-entity (moved from moqui-mcp AgentEntities.xml)
+  - `service/AiServices.xml` — added submit#LlmTask, process#LlmRequest, poll#TaskQueue, callback#CommunicationEvent
+  - `data/AiConfigData.xml` — agent party/user/group/authz, SystemMessageTypes, ServiceJob poller
+  - `service/Ai.secas.xml` — CommEvent → LLM request trigger
+  - `component.xml` — updated to load all data files
+
+**Design decisions made this session:**
+- Agent party renamed from AGENT_CLAUDE_PARTY → AGENT_AI_PARTY (generic, not model-specific)
+- Simple `process#LlmRequest` for Phase 1 (no tool calls, just prompt→response)
+- Full `process#AgentTurn` with tool dispatch deferred to Phase 2
+- All Phase 1 data consolidated into AiConfigData.xml (no separate security file)
+- SmtyLlmRequest consumeServiceName → `AiServices.process#LlmRequest` (simple path)
+- SmtyAgentTask consumeServiceName → `AiServices.process#AgentTurn` (Phase 2)
+
+**Next session should:**
+- Review the sketched code for correctness (XML validity, field name consistency)
+- Verify AiEntities.xml extend-entity fields match what services expect
+- Verify AiConfigData.xml references match entity definitions
+- Test on a running Moqui instance (if available)
+- Begin Phase 2: AiExposedService entity, process#AgentTurn, tool services

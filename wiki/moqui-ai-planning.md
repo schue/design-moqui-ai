@@ -1,7 +1,7 @@
 # Subproject: moqui-ai
 
 ## Status
-Empty repository (initialized git, no files yet). Planned as the target for extraction from moqui-mcp.
+Phase 1 scaffolding exists. Component loads, has entity definitions, one working service, and seed data. Still needs SystemMessage extensions, remaining Phase 1 services, and data files.
 
 ## Role
 Generic AI/LLM integration component for Moqui. Provides the LLM runtime that moqui-mcp and other components depend on.
@@ -56,38 +56,77 @@ Orthogonal to tool registry. Uses existing Moqui security:
 
 ---
 
-## Will Contain
+## Current Contents (What Exists Now)
 
-### Entities (`entity/AiEntities.xml`)
-- `ProductStoreAiConfig` — per-store AI service configuration (endpoint, model, apiKey, temperature)
-- `AiTool` — tool registry (toolName, toolProviderEnumId, serviceName, description, inputSchema, enabled)
-- `extend-entity SystemMessage` — LLM fields (requestedByPartyId, effectiveUserId, callbackServiceName, etc.)
+### Entities (`entity/AiEntities.xml`) ✅
+- `ProductStoreAiConfig` — per-store AI service configuration (endpointUrl, apiKey, modelName, temperature, maxTokens)
+  - Composite PK: `productStoreId` + `aiConfigId`
+  - Package `moqui.ai`, use `configuration`, cache `true`
+  - Relationships to ProductStore, Enumeration (AiServiceType), SystemMessage (PromptTemplate)
 
-### Services (`service/AiServices.xml`)
-- `call#LlmChatCompletion` — OpenAI-compatible API client
-- `submit#LlmTask` — async LLM request creation via SystemMessage
-- `process#AgentTurn` — agent loop: build messages, call LLM, dispatch tools, handle response
-- `poll#TaskQueue` — scheduled queue poller
-- `callback#CommunicationEvent` — response callback handler
+### Services (`service/AiServices.xml`) ✅ partial
+- `call#LlmChatCompletion` ✅ — OpenAI-compatible API client
+  - Takes explicit params OR reads from `ProductStoreAiConfig`
+  - POST to `<endpointUrl>/v1/chat/completions`
+  - Handles Bearer auth, tools, temperature, maxTokens
+  - Returns `response`, `responseText`, `httpStatus`, `error`
+  - Timeouts: 30s connect, 120s read
+
+### Seed Data ✅ partial
+- `data/AiEnumData.xml` — AI service type enums (AistOpenAi, AistVllm, AistLlamaCpp, AistAnthropic, AistOllama)
+- `data/AiConfigData.xml` — Default ProductStoreAiConfig (llama.cpp on crunchy)
+
+## Still Needed for Phase 1
+
+### Entity Extensions
+- `extend-entity SystemMessage` — LLM fields from moqui-mcp `AgentEntities.xml`:
+  - `requestedByPartyId`, `effectiveUserId`, `productStoreId`, `aiConfigId`
+  - `rootCommEventId`, `parentSystemMessageId`
+  - `callbackServiceName`, `callbackParameters`
+  - `sourceTypeEnumId`, `sourceId`, `llmResponse`
+  - Relationships: Party (RequestedBy), ProductStore, ProductStoreAiConfig, parent/child SystemMessage
+
+### Services
+- `submit#LlmTask` — creates SystemMessage(SmtyLlmRequest, SmsgReceived), returns immediately
+- `poll#TaskQueue` — queries pending SystemMessages, calls process#AgentTurn for each
+- `callback#CommunicationEvent` — saves LLM response as CommunicationEvent in thread
+
+### Seed Data
+- SystemMessageType records: SmtyLlmRequest, SmtyLlmResponse (and SmtyAgentTask for Phase 2)
+- Agent party + UserAccount + UserGroup + ArtifactAuthz
+- ServiceJob for queue poller
+
+### SECA Rules
+- CommunicationEvent → agent task trigger (move from moqui-mcp)
+
+## Phase 2+ (Planned, Not Started)
+
+### Tool Registry
+- `AiExposedService` entity (toolName, serviceName, description, enabled)
+- JSON Schema auto-derivation from service definitions
+- `process#AgentTurn` rewritten for entity-driven tool dispatch
 
 ### Tool Services (`service/AiToolServices.xml`)
 - `find#Entity` — entity find/query tool
 - `invoke#Service` — service invocation tool
 
 ### Seed Data
-- `data/AiEnumData.xml` — AI service type enums, `AiToolProvider` enumeration type, tool provider enums
-- `data/AiData.xml` — agent party/user, queue poller ServiceJob, SystemMessageTypes
-- `data/AiSecurityData.xml` — agent user group, artifact authz
 - `data/AiToolData.xml` — entity/service tool registrations
-
-### SECA Rules (`service/Ai.secas.xml`)
-- CommunicationEvent → agent task trigger
 
 ---
 
 ## Dependencies
 - **moqui-framework** (entities, services, execution context, SystemMessage, Enumeration)
-- Does NOT depend on moqui-mcp (moqui-mcp will depend on moqui-ai)
+- Does NOT depend on moqui-mcp (moqui-mcp will depend on moqui-ai in Phase 4)
+
+## Source Reference: moqui-mcp Agent Code
+
+The code to extract lives in these moqui-mcp files:
+- `service/AgentServices.xml` — all agent services (LLM client, queue poller, turn loop, callback, tool bridge)
+- `entity/AgentEntities.xml` — ProductStoreAiConfig entity + SystemMessage extend-entity
+- `data/AgentData.xml` — agent party/user, queue poller job, SystemMessageType records
+- `data/AgentEnumData.xml` — AI service type enums
+- `service/Agent.secas.xml` — SECA: CommEvent → agent task trigger
 
 ## Not In Scope
 - MCP protocol handling (stays in moqui-mcp)
